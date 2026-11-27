@@ -5,6 +5,8 @@ import os
 import pprint
 import re
 import sys
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as package_version
 
 from rpycdec.apk import extract_apk
 from rpycdec.astdump import diff, dump_file
@@ -23,6 +25,18 @@ from rpycdec.stmts import slot_order
 from rpycdec.translate import TODO_MARK, extract_translations, translation_stats
 
 logger = logging.getLogger(__name__)
+
+
+def get_version() -> str:
+    """The installed version, or ``unknown`` when running from a checkout.
+
+    The version comes from the git tag through hatch-vcs, so it only exists
+    once the package is built or installed.
+    """
+    try:
+        return package_version("rpycdec")
+    except PackageNotFoundError:
+        return "unknown"
 
 
 def regular_expression(value: str) -> str:
@@ -554,6 +568,9 @@ def main():
     )
     argparser.add_argument(
         "--verbose", "-v", action="store_true", help="verbose output"
+    )
+    argparser.add_argument(
+        "--version", action="version", version=f"%(prog)s {get_version()}"
     )
     subparsers = argparser.add_subparsers(
         title="subcommands", dest="command", help="subcommand help"
