@@ -1273,6 +1273,14 @@ class TranslateSay(Node):
     language: str | None
 
     def get_code(self, **kwargs) -> str:
+        # Ren'Py 7 stores the body of a `translate <language> <identifier>:`
+        # block as a TranslateSay that carries the say's own fields, so the
+        # dialogue is rendered through Say. The `translate say "old" "new"`
+        # form above has `old`/`new` and no `what`.
+        what = util.attr(self, "what")
+        if what is not None:
+            return Say.get_code(self, **kwargs)
+
         old, new = util.attr(self, "old"), util.attr(self, "new")
         if old or new:
             return f'translate say:\n{util.indent(f"{self.old} {self.new}")}'

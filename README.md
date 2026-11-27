@@ -18,7 +18,7 @@ tested against 7.6.3, 8.2.3, 8.4.1 and 8.5.3.
 | List, extract or build RPA archives       | `rpycdec rpa`               | `list` / `unpack` / `pack`, RPA-3.0 and RPA-4.0 |
 | Pull the game out of an Android APK       | `rpycdec apk extract`       |                                               |
 | Write a game's translations out           | `rpycdec translate extract` | to `tl/<language>/`                           |
-| Take a save file apart and put it back    | `rpycdec save`              | `.save` to JSON and back, re-signing included |
+| Inspect or edit saves and persistent data | `rpycdec save` / `persistent` | list a subtree, get one value, set values |
 
 The decompiled source is checked by compiling it again and comparing the two
 structures, against fixtures and the scripts the Ren'Py SDKs ship: see
@@ -96,13 +96,27 @@ rpycdec rpa pack <path>... -o <archive.rpa> --format 4 --key <hex32> \
 rpycdec apk extract <game.apk> [-o <dir>]
 
 # write a game's translations to tl/<language>/
-rpycdec translate extract <game-dir>... -l <language> [-o <dir>]
+#   extract  keeps every entry already translated, writes the rest with a
+#            '# TODO' marker above the line; safe to re-run after an update
+#            --keep-stale appends entries the game dropped instead of losing them
+#   stats    read-only progress report: translated / pending / missing / stale
+rpycdec translate extract <game-dir>... -l <language> [-o <dir>] [--keep-stale]
 rpycdec translate extract <game-dir> -l Chinese --no-strings --empty
+rpycdec translate stats <game-dir> -l chinese -o <game-dir> [--json]
 
-# take a save file apart into JSON, edit it, put it back together
-rpycdec save extract <save> [<dir>] [-d] [-V]
-rpycdec save restore <dir> [<save>] [-k <security_keys.txt>]
-rpycdec save info <save>
+# saves and persistent data share one path syntax: a JSONPath subset
+#   $.store.money   store.book[0].title   store['odd key']   $.store.*
+# the leading $ is optional, a bare * fans out, quote '*' for a literal key
+# save roots are flat dotted names, so quote them: $['store.hero_money']
+rpycdec save list <save> [EXPR] [-q <text>] [--values] [--regex] [--depth N] [--json]
+rpycdec save get <save> '$.store.money' [--repr] [--json]
+rpycdec save set <save> '$.store.money=99999' [-k <security_keys.txt>] [-o <out>]
+
+# persistent files use the same list/get/set verbs, minus the signature
+rpycdec persistent list <persistent> [EXPR] [-q <text>] [--json]
+rpycdec persistent get <persistent> '$.current_activation'
+rpycdec persistent set <persistent> '$.current_activation="ANBU"' '$.activated=true'
+
 rpycdec save genkey [<security_keys.txt>]
 
 # for example

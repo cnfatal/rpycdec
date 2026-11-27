@@ -41,5 +41,29 @@ class TestTrimImplicitReturn(unittest.TestCase):
         self.assertEqual(trim_implicit_return([]), [])
 
 
+class TestTranslateSayCode(unittest.TestCase):
+    """Ren'Py 7 keeps a translated say as a TranslateSay carrying say fields."""
+
+    def test_say_shaped_node_renders_as_dialogue(self):
+        node = ast.TranslateSay(("script.rpy", 60))
+        node.who = "hin"
+        node.what = "*Sniffles*..."
+        node.identifier = "bohin1_1_11d68350"
+        self.assertEqual(node.get_code(), 'hin "*Sniffles*..."')
+
+    def test_narrator_line_renders_without_a_speaker(self):
+        node = ast.TranslateSay(("script.rpy", 61))
+        node.who = None
+        node.what = "A line."
+        node.identifier = "start_abcd1234"
+        self.assertEqual(node.get_code(), '"A line."')
+
+    def test_translate_say_block_still_renders_its_pairs(self):
+        node = ast.TranslateSay(("script.rpy", 5))
+        node.old = "Hello"
+        node.new = "Bonjour"
+        self.assertIn("translate say:", node.get_code())
+
+
 if __name__ == "__main__":
     unittest.main()
