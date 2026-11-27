@@ -13,6 +13,39 @@ logger = logging.getLogger(__name__)
 # A string at the start of each rpycv2 file.
 RPYC2_HEADER = b"RENPY RPC2"
 
+# Slot 1 holds the statements before static transforms, slot 2 after them.
+SLOT_ORIGINAL = 1
+SLOT_TRANSLATED = 2
+
+_SLOT_ALIASES = {
+    1: SLOT_ORIGINAL,
+    2: SLOT_TRANSLATED,
+    "1": SLOT_ORIGINAL,
+    "2": SLOT_TRANSLATED,
+    "original": SLOT_ORIGINAL,
+    "translated": SLOT_TRANSLATED,
+}
+
+
+def slot_order(prefer_slot: int | str | None = None) -> list[int]:
+    """Return the slot numbers to try, most preferred first.
+
+    ``1``/``"original"`` reads the statements as written, ``2``/``"translated"``
+    reads the version after static transforms (translation restructuring).
+    The other slot is always kept as a fallback.
+    """
+    if prefer_slot is None:
+        return [SLOT_ORIGINAL, SLOT_TRANSLATED]
+
+    key = prefer_slot.strip().lower() if isinstance(prefer_slot, str) else prefer_slot
+    try:
+        preferred = _SLOT_ALIASES[key]
+    except (KeyError, TypeError) as exc:
+        raise ValueError(
+            f"unknown slot preference {prefer_slot!r}; use 1/original or 2/translated"
+        ) from exc
+    return [preferred, SLOT_TRANSLATED if preferred == SLOT_ORIGINAL else SLOT_ORIGINAL]
+
 
 def read_rpyc_data(file: io.BufferedReader, slot):
     """
@@ -42,17 +75,22 @@ def read_rpyc_data(file: io.BufferedReader, slot):
 
 
 def load(
-    data: io.BufferedReader, slots: list[int] | None = None, **kwargs
+    data: io.BufferedReader,
+    slots: list[int] | None = None,
+    prefer_slot: int | str | None = None,
+    **kwargs,
 ) -> list[Node] | None:
     """Load Ren'Py AST from a .rpyc file.
 
-    Tries each slot in order. Slot 1 is the original script,
-    slot 2 is the pre-translated version.
+    Tries each slot in order. Slot 1 is the original script, slot 2 is the
+    pre-translated version. ``prefer_slot`` chooses which comes first, unless
+    ``slots`` is given explicitly.
     """
     if slots is None:
-        slots = [1, 2]
+        slots = slot_order(prefer_slot)
     # 1 is statements before translation, 2 is after translation.
     for slot in slots:
+        data.seek(0)
         try:
             bindata = read_rpyc_data(data, slot)
             if not bindata:
@@ -69,19 +107,18 @@ def load(
             return stmts
         except Exception as e:
             logger.warning(f"Failed to read slot {slot}: {e}")
-            data.seek(0)
             continue
     raise ValueError("Unsupported file format or invalid file")
 
 
-def load_file(filename, **kwargs) -> list[Node] | None:
+def load_file(
+    filename, prefer_slot: int | str | None = None, **kwargs
+) -> list[Node] | None:
     """Load Ren'Py AST from a .rpyc/.rpymc file."""
     ext = path.splitext(filename)[1]
     if ext in [".rpy", ".rpym"]:
         raise NotImplementedError(
             "Parsing .rpy files is not supported. Use renpy.parser.parse() from Ren'Py's SDK."
         )
-    # slot 2 is for pre-translated scripts, slot 1 is for normal scripts
-    slots = [2, 1] if kwargs.get("pre_translated", False) else [1, 2]
     with open(filename, "rb") as file:
-        return load(file, slots=slots, **kwargs)
+        return load(file, prefer_slot=prefer_slot, **kwargs)

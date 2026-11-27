@@ -13,12 +13,11 @@ tested against 7.6.3, 8.2.3, 8.4.1 and 8.5.3.
 
 | What it does                              | Command                     | Notes                                         |
 | ----------------------------------------- | --------------------------- | --------------------------------------------- |
-| Decompile a script, or a whole game       | `rpycdec decompile`         | Ren'Py 7.x and 8.x                            |
-| Inspect a compiled script, or compare two | `rpycdec dump`              | what the `.rpyc` carries, not just the source |
-| Extract an RPA archive, all or part of it | `rpycdec unrpa`             | filter by path expression or suffix           |
-| Build an RPA archive                      | `rpycdec rpa`               | files or whole directories                    |
-| Pull the game out of an Android APK       | `rpycdec extract-game`      |                                               |
-| Write a game's translations out           | `rpycdec extract-translate` | to `tl/<language>/`                           |
+| Decompile a script, or a whole game       | `rpycdec rpyc decompile`    | Ren'Py 7.x and 8.x                            |
+| Inspect a compiled script, or compare two | `rpycdec rpyc dump`         | what the `.rpyc` carries, not just the source |
+| List, extract or build RPA archives       | `rpycdec rpa`               | `list` / `unpack` / `pack`, RPA-3.0 and RPA-4.0 |
+| Pull the game out of an Android APK       | `rpycdec apk extract`       |                                               |
+| Write a game's translations out           | `rpycdec translate extract` | to `tl/<language>/`                           |
 | Take a save file apart and put it back    | `rpycdec save`              | `.save` to JSON and back, re-signing included |
 
 The decompiled source is checked by compiling it again and comparing the two
@@ -28,6 +27,13 @@ structures, against fixtures and the scripts the Ren'Py SDKs ship: see
 ## Installation
 
 Needs Python 3.10 or newer.
+
+Sealed archives are decrypted in pure Python by default. For a much faster
+OpenSSL-backed path, install the optional extra:
+
+```sh
+pip install "rpycdec[fast]"
+```
 
 ```sh
 pip install rpycdec
@@ -53,25 +59,45 @@ Ren'Py is installed.
 ```sh
 # decompile a file, or every .rpyc / .rpymc under a directory
 # -o writes somewhere else, -d also prints the pickle disassembly
-rpycdec decompile <path>... [-o <dir>] [-d]
+# --prefer-slot picks which slot is read first: 1/original (default) or 2/translated
+rpycdec rpyc decompile <path>... [-o <dir>] [-d] [--prefer-slot SLOT]
 
 # print the structure a compiled script carries, or diff it against another
 # file names, line numbers and the like are left out: no decompiler can keep
-rpycdec dump <path> [<other>]
+rpycdec rpyc dump <path> [<other>]
 
-# extract an rpa archive, or just the files matching a path
+# list what an archive holds without writing anything
+# sealed RPA-4.0 archives expose their file table but keep members encrypted
+rpycdec rpa list <archive.rpa> [-e <regex>]... [-s <suffix>]...
+
+# extract an archive, or just the files matching a path
 # -e takes a regular expression, -s a suffix; both may be repeated
-rpycdec unrpa <archive.rpa> [-o <dir>] [-e <regex>]... [-s <suffix>]...
+# sealed RPA-4.0 archives refuse to extract without a decryptor;
+# --raw writes the stored ciphertext instead of stopping
+rpycdec rpa unpack <archive.rpa> [-o <dir>] [-e <regex>]... [-s <suffix>]... [--raw]
 
-# build an rpa archive, naming the files inside relative to --base
-rpycdec rpa <path>... -o <archive.rpa> [--base <dir>]
+# decrypt sealed RPA-4.0 archives with known keys
+# --key decrypts members; --slot-key rewrites sealed .rpyc slots as RPC2
+# (--slot-cipher defaults to chacha20; without --slot-key slots stay sealed)
+rpycdec rpa unpack <archive.rpa> -o <dir> --key <hex32>
+rpycdec rpa unpack <archive.rpa> -o <dir> --key <hex32> \
+    --slot-key <hex32> [--slot-cipher chacha20]
+
+# build an RPA-3.0 archive, naming the files inside relative to --base
+rpycdec rpa pack <path>... -o <archive.rpa> [--base <dir>]
+
+# build a sealed RPA-4.0 archive (unsigned: the signature is zero-filled)
+rpycdec rpa pack <path>... -o <archive.rpa> --format 4 --key <hex32>
+rpycdec rpa pack <path>... -o <archive.rpa> --format 4 --key <hex32> --role scripts
+rpycdec rpa pack <path>... -o <archive.rpa> --format 4 --key <hex32> \
+    --slot-key <hex32> [--slot-cipher chacha20]
 
 # pull the game out of an Android APK
-rpycdec extract-game <game.apk> [-o <dir>]
+rpycdec apk extract <game.apk> [-o <dir>]
 
 # write a game's translations to tl/<language>/
-rpycdec extract-translate <game-dir>... -l <language> [-o <dir>]
-rpycdec extract-translate <game-dir> -l Chinese --no-strings --empty
+rpycdec translate extract <game-dir>... -l <language> [-o <dir>]
+rpycdec translate extract <game-dir> -l Chinese --no-strings --empty
 
 # take a save file apart into JSON, edit it, put it back together
 rpycdec save extract <save> [<dir>] [-d] [-V]
@@ -80,10 +106,19 @@ rpycdec save info <save>
 rpycdec save genkey [<security_keys.txt>]
 
 # for example
-rpycdec decompile /path/to/game/ -o out/
-rpycdec dump script.rpyc script.roundtrip.rpyc
-rpycdec unrpa archive.rpa -s .rpy .rpyc
+rpycdec rpyc decompile /path/to/game/ -o out/
+rpycdec rpyc dump script.rpyc script.roundtrip.rpyc
+rpycdec rpa unpack archive.rpa -s .rpy .rpyc
+rpycdec rpa list archive.rpa -s .rpyc
+rpycdec rpa unpack scripts.rpa -o game/ --key <hex32> --slot-key <hex32>
 ```
+
+Sealed RPA-4.0 members and `.rpyc` slots are stream-cipher encrypted; pick the
+algorithm with `--cipher` / `--slot-cipher` (currently `chacha20`). Keys are
+specific to a build; pass them as hex. Slots are decrypted or encrypted only
+when `--slot-key` is given; `--slot-cipher` defaults to `chacha20`. A
+`--slot-cipher` without `--slot-key` is ignored. `rpa pack --format 4` writes a
+zeroed signature, so a signed release build will reject that archive.
 
 ## Security Warning
 
@@ -103,14 +138,14 @@ See also: [Python pickle security warning](https://docs.python.org/3/library/pic
 
 - **Q: A statement came out wrong, or as a comment like `# <unrecognized: Foo>`**
 
-  A: Attach the structure of the file to the issue: `rpycdec dump game/script.rpyc`.
+  A: Attach the structure of the file to the issue: `rpycdec rpyc dump game/script.rpyc`.
   It prints every node with the attributes it carries, including what the
   decompiled script has no way to show, and an `<unrecognized: ...>` names the
   class our fake `renpy` package is missing.
 
 - **Q: The decompiled script looks right, but compiling it again changes something**
 
-  A: `rpycdec dump original.rpyc decompiled.rpyc` prints what differs between
+  A: `rpycdec rpyc dump original.rpyc decompiled.rpyc` prints what differs between
   the two, which is how the tests in this repository check a round trip. Paste
   that, together with the file and the Ren'Py version, into the issue.
 

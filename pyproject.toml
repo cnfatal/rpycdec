@@ -31,6 +31,7 @@ dependencies = []
 [project.optional-dependencies]
 release = ["twine"]
 sign = ["ecdsa"]
+fast = ["cryptography>=3.4"]
 dev = ["ruff>=0.16.4,<0.17"]
 
 [project.urls]

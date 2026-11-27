@@ -232,7 +232,7 @@ class TestWriteStringTranslations(unittest.TestCase):
 
 
 class TestCLIExtractTranslate(unittest.TestCase):
-    """Integration tests for the extract-translate CLI command"""
+    """Integration tests for the translate extract CLI command"""
 
     def test_language_argument_recognized(self):
         """The --language argument must be recognized by the CLI parser"""
@@ -241,7 +241,8 @@ class TestCLIExtractTranslate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             sys.argv = [
                 "rpycdec",
-                "extract-translate",
+                "translate",
+                "extract",
                 tmpdir,
                 "--language",
                 "chinese",
@@ -260,7 +261,7 @@ class TestCLIExtractTranslate(unittest.TestCase):
         from rpycdec.cli import main
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            sys.argv = ["rpycdec", "extract-translate", tmpdir, "-l", "japanese"]
+            sys.argv = ["rpycdec", "translate", "extract", tmpdir, "-l", "japanese"]
             try:
                 main()
             except SystemExit as e:
@@ -270,14 +271,15 @@ class TestCLIExtractTranslate(unittest.TestCase):
                     )
 
     def test_creates_tl_directory(self):
-        """extract-translate must create tl/<language>/ directory in output"""
+        """translate extract must create tl/<language>/ directory in output"""
         from rpycdec.cli import main
 
         with tempfile.TemporaryDirectory() as game_dir:
             with tempfile.TemporaryDirectory() as out_dir:
                 sys.argv = [
                     "rpycdec",
-                    "extract-translate",
+                    "translate",
+                    "extract",
                     game_dir,
                     "--language",
                     "chinese",
